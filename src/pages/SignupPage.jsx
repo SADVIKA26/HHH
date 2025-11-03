@@ -64,9 +64,17 @@ export default function SignupPage(){
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-teal-50 to-cream-100 flex items-center justify-center p-4">
-      <div className="bg-white rounded-2xl shadow-lg w-full max-w-md p-8">
+    <div className="min-h-screen bg-gradient-to-br from-teal-50 to-amber-50 flex items-center justify-center py-12 px-4">
+      <div className="bg-white rounded-2xl shadow-lg w-full max-w-md sm:max-w-lg p-8 sm:p-10 mx-auto">
         <div className="text-center mb-8">
+          {/* small logo */}
+          <div className="mx-auto mb-4 w-14 h-14 rounded-full bg-teal-600 flex items-center justify-center shadow-md">
+            <svg className="w-7 h-7 text-white" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden>
+              <path d="M12 2L2 7l10 5 10-5-10-5z" fill="currentColor" />
+              <path d="M2 17l10 5 10-5" stroke="rgba(255,255,255,0.9)" strokeWidth="0" />
+            </svg>
+          </div>
+
           <h1 className="text-3xl font-bold text-teal-800 mb-2">Welcome to HelpHive</h1>
           <p className="text-gray-600">
             {otpSent 
