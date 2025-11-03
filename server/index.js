@@ -2,6 +2,10 @@ import express from 'express';
 import cors from 'cors';
 import sgMail from '@sendgrid/mail';
 import nodemailer from 'nodemailer';
+import dotenv from 'dotenv';
+
+// Load .env in development (if present)
+dotenv.config();
 
 const app = express();
 app.use(cors());
@@ -18,13 +22,13 @@ if (process.env.SENDGRID_API_KEY) {
   console.log('SendGrid configured');
 }
 
-// helper: send email via sendgrid or SMTP
+// helper: send email via SendGrid, Gmail (env) or generic SMTP
 async function sendEmail({ to, subject, text, html }) {
-  // prefer SendGrid
+  // Prefer SendGrid if configured
   if (process.env.SENDGRID_API_KEY) {
     const msg = {
       to,
-      from: process.env.SENDGRID_FROM || process.env.SMTP_FROM || 'no-reply@helphive.local',
+      from: process.env.SENDGRID_FROM || 'HelpHive <no-reply@helphive.local>',
       subject,
       text,
       html
@@ -33,7 +37,20 @@ async function sendEmail({ to, subject, text, html }) {
     return;
   }
 
-  // fallback to SMTP via nodemailer (works with Mailgun SMTP or SES SMTP)
+  // Gmail via env vars (recommended: use app password)
+  if (process.env.GMAIL_USER && process.env.GMAIL_PASS) {
+    const transporter = nodemailer.createTransport({
+      service: 'gmail',
+      auth: {
+        user: process.env.GMAIL_USER,
+        pass: process.env.GMAIL_PASS
+      }
+    });
+    await transporter.sendMail({ from: process.env.GMAIL_USER, to, subject, text, html });
+    return;
+  }
+
+  // Fallback to generic SMTP if provided
   if (process.env.SMTP_HOST && process.env.SMTP_USER) {
     const transporter = nodemailer.createTransport({
       host: process.env.SMTP_HOST,
@@ -44,12 +61,12 @@ async function sendEmail({ to, subject, text, html }) {
         pass: process.env.SMTP_PASS
       }
     });
-    await transporter.sendMail({ from: process.env.SMTP_FROM || 'no-reply@helphive.local', to, subject, text, html });
+    await transporter.sendMail({ from: process.env.SMTP_FROM || process.env.SMTP_USER, to, subject, text, html });
     return;
   }
 
-  // no provider configured
-  throw new Error('No email provider configured');
+  // If none configured, throw so callers can handle
+  throw new Error('No email provider configured. Set SENDGRID_API_KEY or GMAIL_USER/GMAIL_PASS or SMTP_* env vars.');
 }
 
 app.post('/api/send-otp', async (req, res) => {

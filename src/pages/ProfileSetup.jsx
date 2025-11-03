@@ -1,19 +1,131 @@
 import React, { useState, useEffect } from 'react';
 import { useAppContext } from '../contexts/AppContext';
 import { useNavigate } from 'react-router-dom';
+import styled from 'styled-components';
 
 const SKILLS = ["Tutoring", "Gardening", "Coding", "Counseling", "Cooking", "Transport", "Tech Help", "Childcare", "Elder Care", "Pet Care", "Cleaning", "Shopping", "Moving", "Legal Advice", "Financial Planning"];
+const HELP_AREAS = ["Tutoring Need", "Home Help", "Tech Support", "Mental Health", "Elder Care", "Child Care", "Pet Care", "Moving Help", "Shopping Help", "Legal Help", "Financial Advice"];
+
+const PageContainer = styled.div`
+  min-height: 100vh;
+  background: linear-gradient(135deg, #e0f7fa 0%, #f5fffa 100%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2rem;
+`;
+
+const Card = styled.div`
+  background: white;
+  border-radius: 20px;
+  box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1), 0 1px 3px rgba(0, 0, 0, 0.08);
+  width: 100%;
+  max-width: 540px;
+  padding: 2.5rem 2rem;
+  margin: 2rem auto;
+`;
+
+const Title = styled.h1`
+  color: #008080;
+  font-size: 2rem;
+  font-weight: bold;
+  text-align: center;
+  margin-bottom: 0.5rem;
+`;
+
+const Subtitle = styled.p`
+  color: #666;
+  text-align: center;
+  margin-bottom: 2rem;
+`;
+
+const Input = styled.input`
+  width: 100%;
+  padding: 0.75rem 1rem;
+  border: 2px solid #e2e8f0;
+  border-radius: 10px;
+  font-size: 1rem;
+  transition: all 0.2s;
+  outline: none;
+  margin-bottom: 1rem;
+  &:focus {
+    border-color: #008080;
+    box-shadow: 0 0 0 3px rgba(0, 128, 128, 0.1);
+  }
+`;
+
+const Button = styled.button`
+  width: 100%;
+  padding: 0.75rem 1.5rem;
+  border: none;
+  border-radius: 10px;
+  font-size: 1rem;
+  font-weight: 600;
+  color: white;
+  background: #008080;
+  cursor: pointer;
+  margin-top: 1rem;
+  transition: all 0.2s;
+  &:hover {
+    background: #006666;
+  }
+  &:disabled {
+    opacity: 0.7;
+    cursor: not-allowed;
+  }
+`;
+
+const Label = styled.label`
+  display: block;
+  color: #008080;
+  font-size: 0.95rem;
+  font-weight: 500;
+  margin-bottom: 0.5rem;
+`;
+
+const SectionTitle = styled.h2`
+  color: #008080;
+  font-size: 1.2rem;
+  font-weight: 600;
+  margin: 1.5rem 0 0.5rem 0;
+`;
+
+const SkillButton = styled.button`
+  background: ${props => props.selected ? '#008080' : '#e0f7fa'};
+  color: ${props => props.selected ? 'white' : '#008080'};
+  border: none;
+  border-radius: 999px;
+  padding: 0.5rem 1.2rem;
+  margin: 0.25rem 0.5rem 0.25rem 0;
+  font-size: 0.95rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.2s, color 0.2s;
+  &:hover {
+    background: #006666;
+    color: white;
+  }
+`;
+
+const Message = styled.div`
+  text-align: center;
+  margin: 1rem 0;
+  padding: 0.75rem;
+  border-radius: 8px;
+  background: ${props => props.isError ? '#fff5f5' : '#f0fff4'};
+  color: ${props => props.isError ? '#c53030' : '#2f855a'};
+`;
 
 export default function ProfileSetup(){
-  const { user, saveProfile } = useAppContext();
+  const { user, saveProfile, setUserPassword } = useAppContext();
   const navigate = useNavigate();
   const [name, setName] = useState('');
   const [age, setAge] = useState('');
   const [location, setLocation] = useState('');
-  const [bio, setBio] = useState('');
-  const [skills, setSkills] = useState([]);
-  const [howHelp, setHowHelp] = useState('');
-  const [whatNeed, setWhatNeed] = useState('');
+  const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [skills, setSkills] = useState([]); // Skills to help others
+  const [needHelp, setNeedHelp] = useState([]); // Areas where help is needed
   const [message, setMessage] = useState('');
   const [isLoading, setIsLoading] = useState(false);
 
@@ -23,6 +135,10 @@ export default function ProfileSetup(){
 
   const toggleSkill = (s) => {
     setSkills(prev => prev.includes(s) ? prev.filter(x=>x!==s) : [...prev,s]);
+  };
+
+  const toggleNeedHelp = (area) => {
+    setNeedHelp(prev => prev.includes(area) ? prev.filter(x => x !== area) : [...prev, area]);
   };
 
   const save = async () => {
@@ -40,16 +156,45 @@ export default function ProfileSetup(){
       setMessage('Please enter your location'); 
       return; 
     }
+
+    if(!password) {
+      setMessage('Please set a password');
+      return;
+    }
+
+    if(password !== confirmPassword) {
+      setMessage('Passwords do not match');
+      return;
+    }
+
+    if(password.length < 6) {
+      setMessage('Password must be at least 6 characters long');
+      return;
+    }
     
     setIsLoading(true);
     try {
-      const profile = { name, age, location, bio, skills, howHelp, whatNeed };
-      const res = saveProfile(user.email, profile);
+      // Set password first
+      const pwdRes = await setUserPassword(user.email, password);
+      if(!pwdRes.success) {
+        setMessage(pwdRes.message || 'Failed to set password');
+        return;
+      }
+      // Then save profile
+      const profile = { 
+        name, 
+        age, 
+        location, 
+        skills,
+        needHelp,
+        email: user.email 
+      };
+      const res = await saveProfile(user.email, profile);
       if(!res.success) { 
         setMessage(res.message || 'Save failed'); 
         return; 
       }
-      navigate('/dashboard');
+      navigate('/profile');
     } catch (error) {
       setMessage('Failed to save profile. Please try again.');
     } finally {
@@ -58,153 +203,57 @@ export default function ProfileSetup(){
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-teal-50 to-cream-100 p-4">
-      <div className="max-w-4xl mx-auto">
-        <div className="text-center mb-8 pt-6">
-          <h1 className="text-3xl font-bold text-teal-800 mb-2">Complete Your Profile</h1>
-          <p className="text-gray-600">Tell us about yourself to get the most out of HelpHive</p>
-        </div>
-        
-        <div className="bg-white rounded-2xl shadow-lg p-6 md:p-8">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
-            {/* Basic Info Section */}
-            <div className="md:col-span-2">
-              <h2 className="text-xl font-semibold text-teal-700 mb-4">Basic Information</h2>
-            </div>
-            
-            <div>
-              <label className="block text-gray-700 text-sm font-medium mb-2" htmlFor="name">
-                Full Name *
-              </label>
-              <input
-                id="name"
-                type="text"
-                value={name}
-                onChange={e => setName(e.target.value)}
-                placeholder="John Doe"
-                className="w-full px-4 py-3 rounded-xl border border-gray-300 focus:outline-none focus:ring-2 focus:ring-teal-500 focus:border-transparent transition"
-              />
-            </div>
-            
-            <div className="grid grid-cols-2 gap-4">
-              <div>
-                <label className="block text-gray-700 text-sm font-medium mb-2" htmlFor="age">
-                  Age *
-                </label>
-                <input
-                  id="age"
-                  type="number"
-                  value={age}
-                  onChange={e => setAge(e.target.value)}
-                  placeholder="25"
-                  min="13"
-                  max="120"
-                  className="w-full px-4 py-3 rounded-xl border border-gray-300 focus:outline-none focus:ring-2 focus:ring-teal-500 focus:border-transparent transition"
-                />
-              </div>
-              
-              <div>
-                <label className="block text-gray-700 text-sm font-medium mb-2" htmlFor="location">
-                  Location *
-                </label>
-                <input
-                  id="location"
-                  type="text"
-                  value={location}
-                  onChange={e => setLocation(e.target.value)}
-                  placeholder="City, Country"
-                  className="w-full px-4 py-3 rounded-xl border border-gray-300 focus:outline-none focus:ring-2 focus:ring-teal-500 focus:border-transparent transition"
-                />
-              </div>
-            </div>
-            
-            <div className="md:col-span-2">
-              <label className="block text-gray-700 text-sm font-medium mb-2" htmlFor="bio">
-                Short Bio
-              </label>
-              <textarea
-                id="bio"
-                value={bio}
-                onChange={e => setBio(e.target.value)}
-                placeholder="Tell us a little about yourself..."
-                rows="3"
-                className="w-full px-4 py-3 rounded-xl border border-gray-300 focus:outline-none focus:ring-2 focus:ring-teal-500 focus:border-transparent transition"
-              />
-            </div>
-            
-            {/* Skills & Interests Section */}
-            <div className="md:col-span-2 mt-6">
-              <h2 className="text-xl font-semibold text-teal-700 mb-4">Skills & Interests</h2>
-              <p className="text-gray-600 text-sm mb-4">Select all that apply (you can select multiple)</p>
-              
-              <div className="flex flex-wrap gap-2">
-                {SKILLS.map(skill => (
-                  <button
-                    key={skill}
-                    onClick={() => toggleSkill(skill)}
-                    className={`px-4 py-2 rounded-full text-sm font-medium transition ${
-                      skills.includes(skill)
-                        ? 'bg-teal-600 text-white'
-                        : 'bg-cream-200 text-teal-800 hover:bg-cream-300'
-                    }`}
-                  >
-                    {skill}
-                  </button>
-                ))}
-              </div>
-            </div>
-            
-            {/* Help Sections */}
-            <div className="md:col-span-2 mt-6">
-              <h2 className="text-xl font-semibold text-teal-700 mb-4">How You Can Help</h2>
-              <label className="block text-gray-700 text-sm font-medium mb-2" htmlFor="howHelp">
-                What skills or services can you offer to others?
-              </label>
-              <textarea
-                id="howHelp"
-                value={howHelp}
-                onChange={e => setHowHelp(e.target.value)}
-                placeholder="I can help with tutoring math, gardening, cooking..."
-                rows="3"
-                className="w-full px-4 py-3 rounded-xl border border-gray-300 focus:outline-none focus:ring-2 focus:ring-teal-500 focus:border-transparent transition"
-              />
-            </div>
-            
-            <div className="md:col-span-2">
-              <h2 className="text-xl font-semibold text-teal-700 mb-4">What Help You Need</h2>
-              <label className="block text-gray-700 text-sm font-medium mb-2" htmlFor="whatNeed">
-                What kind of help are you typically looking for?
-              </label>
-              <textarea
-                id="whatNeed"
-                value={whatNeed}
-                onChange={e => setWhatNeed(e.target.value)}
-                placeholder="I need help with tech support, moving furniture..."
-                rows="3"
-                className="w-full px-4 py-3 rounded-xl border border-gray-300 focus:outline-none focus:ring-2 focus:ring-teal-500 focus:border-transparent transition"
-              />
-            </div>
-          </div>
-          
-          {message && (
-            <div className="mb-6 text-center text-red-500 font-medium">{message}</div>
-          )}
-          
-          <div className="flex justify-center">
-            <button
-              onClick={save}
-              disabled={isLoading}
-              className={`px-8 py-3 rounded-xl text-white font-medium transition ${
-                isLoading 
-                  ? 'bg-teal-400 cursor-not-allowed' 
-                  : 'bg-teal-600 hover:bg-teal-700 active:bg-teal-800'
-              }`}
-            >
-              {isLoading ? 'Saving...' : 'Save & Continue to Dashboard'}
-            </button>
-          </div>
-        </div>
+  <PageContainer>
+    <Card>
+      <Title>Set Up Your Profile</Title>
+      <Subtitle>Let others know how you can help and what you need</Subtitle>
+      {message && (
+        <Message isError={message.toLowerCase().includes('fail') || message.toLowerCase().includes('invalid')}>
+          {message}
+        </Message>
+      )}
+      <Label>Email</Label>
+      <Input type="text" value={user?.email || ''} disabled />
+      <Label>Set Password *</Label>
+      <Input type="password" value={password} onChange={e => setPassword(e.target.value)} placeholder="Choose a secure password" />
+      <Label>Confirm Password *</Label>
+      <Input type="password" value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)} placeholder="Confirm your password" />
+      <Label>Full Name *</Label>
+      <Input type="text" value={name} onChange={e => setName(e.target.value)} placeholder="John Doe" />
+      <Label>Age *</Label>
+      <Input type="number" value={age} onChange={e => setAge(e.target.value)} placeholder="25" min="13" max="120" />
+      <Label>Location *</Label>
+      <Input type="text" value={location} onChange={e => setLocation(e.target.value)} placeholder="City, Country" />
+      <SectionTitle>I Can Help With</SectionTitle>
+      <div style={{ marginBottom: '1rem' }}>
+        {SKILLS.map(skill => (
+          <SkillButton
+            key={skill}
+            type="button"
+            selected={skills.includes(skill)}
+            onClick={() => toggleSkill(skill)}
+          >
+            {skill}
+          </SkillButton>
+        ))}
       </div>
-    </div>
+      <SectionTitle>I Need Help With</SectionTitle>
+      <div style={{ marginBottom: '1.5rem' }}>
+        {HELP_AREAS.map(area => (
+          <SkillButton
+            key={area}
+            type="button"
+            selected={needHelp.includes(area)}
+            onClick={() => toggleNeedHelp(area)}
+          >
+            {area}
+          </SkillButton>
+        ))}
+      </div>
+      <Button onClick={save} disabled={isLoading}>
+        {isLoading ? 'Saving...' : 'Complete Profile'}
+      </Button>
+    </Card>
+  </PageContainer>
   );
 }

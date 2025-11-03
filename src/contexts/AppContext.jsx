@@ -54,6 +54,25 @@ export const AppProvider = ({ children }) => {
     localStorage.setItem(USERS_KEY, JSON.stringify(users));
   };
 
+  const PROFILES_KEY = 'hh_profiles';
+  
+  const _getProfiles = () => {
+    try {
+      const raw = localStorage.getItem(PROFILES_KEY);
+      return raw ? JSON.parse(raw) : {};
+    } catch (e) {
+      return {};
+    }
+  };
+
+  const _saveProfiles = (profiles) => {
+    try {
+      localStorage.setItem(PROFILES_KEY, JSON.stringify(profiles));
+    } catch (e) {
+      console.warn('Failed to save profiles', e);
+    }
+  };
+
   const registerUser = (email, password) => {
     const users = _getUsers();
     const exists = users.find(u => u.email.toLowerCase() === email.toLowerCase());
@@ -78,8 +97,56 @@ export const AppProvider = ({ children }) => {
     setUser(null);
   };
 
-  // OTP flows: call backend API (if configured) or fallback to dev mock
+  const setUserPassword = (email, password) => {
+    const users = _getUsers();
+    const userIndex = users.findIndex(u => u.email.toLowerCase() === email.toLowerCase());
+    if (userIndex === -1) {
+      // Create new user if not exists
+      users.push({ email: email.toLowerCase(), password });
+    } else {
+      // Update existing user's password
+      users[userIndex].password = password;
+    }
+    _saveUsers(users);
+    return { success: true };
+  };
+
+  // OTP flows: call backend API (if configured) or fallback to local dev mock when server is unreachable
   const API_BASE = typeof import.meta !== 'undefined' && import.meta.env && import.meta.env.VITE_API_BASE ? import.meta.env.VITE_API_BASE : 'http://localhost:4000';
+
+  const LOCAL_OTP_KEY = 'hh_local_otps';
+
+  const _saveLocalOtp = (email, code) => {
+    try {
+      const raw = localStorage.getItem(LOCAL_OTP_KEY);
+      const map = raw ? JSON.parse(raw) : {};
+      map[email.toLowerCase()] = { code, expiresAt: Date.now() + 5 * 60 * 1000 };
+      localStorage.setItem(LOCAL_OTP_KEY, JSON.stringify(map));
+    } catch (err) {
+      console.warn('Failed to save local OTP', err);
+    }
+  };
+
+  const _consumeLocalOtp = (email) => {
+    try {
+      const raw = localStorage.getItem(LOCAL_OTP_KEY);
+      const map = raw ? JSON.parse(raw) : {};
+      const entry = map[email.toLowerCase()];
+      if (!entry) return null;
+      if (entry.expiresAt < Date.now()) {
+        delete map[email.toLowerCase()];
+        localStorage.setItem(LOCAL_OTP_KEY, JSON.stringify(map));
+        return null;
+      }
+      // remove after consuming
+      delete map[email.toLowerCase()];
+      localStorage.setItem(LOCAL_OTP_KEY, JSON.stringify(map));
+      return entry.code;
+    } catch (err) {
+      console.warn('Failed to consume local OTP', err);
+      return null;
+    }
+  };
 
   const sendOtpToEmail = async (email) => {
     try {
@@ -91,7 +158,11 @@ export const AppProvider = ({ children }) => {
       const data = await res.json();
       return data;
     } catch (e) {
-      return { success: false, message: e.message };
+      // network/server unreachable -> fallback to local dev OTP so UI still works
+      console.warn('sendOtpToEmail network error, using local fallback:', e.message);
+      const code = Math.floor(100000 + Math.random() * 900000).toString();
+      _saveLocalOtp(email, code);
+      return { success: true, code, warning: 'Local dev fallback (no server)' };
     }
   };
 
@@ -116,18 +187,25 @@ export const AppProvider = ({ children }) => {
       }
       return data;
     } catch (e) {
-      return { success: false, message: e.message };
+      // server unreachable -> attempt to verify against local fallback
+      console.warn('verifyOtp network error, checking local fallback:', e.message);
+      const localCode = _consumeLocalOtp(email);
+      if (localCode && localCode.toString() === code.toString()) {
+        // ensure user exists locally as well
+        const users = _getUsers();
+        let found = users.find(u => u.email.toLowerCase() === email.toLowerCase());
+        if (!found) {
+          found = { email: email.toLowerCase(), password: null };
+          users.push(found);
+          _saveUsers(users);
+        }
+        setUser({ email: email.toLowerCase() });
+        return { success: true, warning: 'Local dev verify' };
+      }
+      return { success: false, message: e.message || 'Network error' };
     }
   };
 
-  // Profile storage
-  const PROFILES_KEY = 'hh_profiles';
-  const _getProfiles = () => {
-    try {
-      const raw = localStorage.getItem(PROFILES_KEY);
-      return raw ? JSON.parse(raw) : {};
-    } catch (e) { return {}; }
-  };
   const saveProfile = (email, profile) => {
     try {
       const profiles = _getProfiles();
@@ -192,12 +270,12 @@ export const AppProvider = ({ children }) => {
     kindnessCredits,
     setKindnessCredits,
     joinPod,
-    sendMessage
-    ,
+    sendMessage,
     // auth helpers
     registerUser,
     loginUser,
     logoutUser,
+    setUserPassword,
     // OTP / profile
     sendOtpToEmail,
     verifyOtp,
